@@ -66,6 +66,12 @@ export function globalErrorHandler(
         return;
     }
 
+    // /a2a and /mcp speak JSON-RPC, so an unparseable body gets its parse error, not the REST shape
+    if ((err as any)?.type === 'entity.parse.failed' && /^\/(a2a|mcp)\/?$/i.test(req.path)) {
+        res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON payload.' } });
+        return;
+    }
+
     // Handle Express middleware errors (like malformed JSON)
     const statusCode = (typeof err === 'object' && err !== null && 'status' in err && typeof (err as any).status === 'number') 
         ? (err as any).status 

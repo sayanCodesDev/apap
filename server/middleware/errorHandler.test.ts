@@ -130,6 +130,30 @@ describe('globalErrorHandler', () => {
         expect(response.body).toEqual({ error: 'malformed JSON' });
     });
 
+    // Mirrors index.ts: /a2a parses inside its own router, everything else app-wide.
+    function parsingApp() {
+        const app = express();
+        app.use('/a2a', express.Router().use(express.json()));
+        app.use(express.json());
+        app.use(globalErrorHandler);
+        return app;
+    }
+
+    it.each(['/a2a', '/mcp', '/MCP/'])('answers malformed JSON on %s with a JSON-RPC parse error', async (path) => {
+        const response = await request(parsingApp()).post(path).type('json').send('{"jsonrpc":"2.0","id":1,');
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON payload.' } });
+    });
+
+    it.each([
+        ['malformed JSON on a REST route', '/agreements', 'application/json', 400],
+        ['a non-parse body error on /mcp', '/mcp', 'application/json; charset=latin1', 415],
+    ])('keeps the REST error shape for %s', async (_label, path, contentType, status) => {
+        const response = await request(parsingApp()).post(path).set('Content-Type', contentType).send('{');
+        expect(response.status).toBe(status);
+        expect(response.body).toEqual({ error: expect.any(String) });
+    });
+
     it('forwards the original failure when headers have already been sent', () => {
         const error = new DrizzleQueryError(query, [parameter], Object.assign(new Error('duplicate'), { code: '23505' }));
         const next = jest.fn();
