@@ -41,6 +41,19 @@ describe('JwtAdapter', () => {
         });
     });
 
+    test.each([
+        { orgId: '', org_id: 'acme' },
+        { orgId: '   ', org_id: 'acme' },
+        { orgId: 42, org_id: 'acme' },
+        { orgId: '', org_id: '', org: 'acme' },
+        { orgId: 'acme', org_id: 'other' },
+    ])('takes the first non-blank org claim (%p)', async (claims) => {
+        const principal = await adapter.authenticate({
+            authorization: `Bearer ${await token(claims)}`,
+        });
+        expect(principal.orgId).toBe('acme');
+    });
+
     test('rejects missing and malformed tokens', async () => {
         await expect(adapter.authenticate({})).rejects.toMatchObject({ code: 'MISSING_TOKEN' });
         await expect(adapter.authenticate({ authorization: 'Basic abc' }))
